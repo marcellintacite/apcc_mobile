@@ -16,7 +16,6 @@ import {
   Surface,
   Chip,
   Avatar,
-  IconButton,
 } from 'react-native-paper';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useQuery } from '@tanstack/react-query';
@@ -55,12 +54,36 @@ export default function POSScreen() {
   const [search, setSearch] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
 
+  const canChangeShop = useMemo(() => {
+    if (!user) return false;
+    const roles = Array.isArray(user.roles)
+      ? user.roles.map((r: any) => (typeof r === 'string' ? r : r.name).toUpperCase())
+      : [];
+    const directorRoles = [
+      'ADMIN',
+      'SUPER_ADMIN',
+      'DIRECTOR',
+      'CEO',
+      'DG',
+      'DIRECTEUR_GENERAL',
+      'DIRECTEUR_COMMERCIAL',
+      'DIRECTOR_COMMERCIAL',
+    ];
+    return roles.some((role: string) => directorRoles.includes(role));
+  }, [user]);
+
   // ── Guard: redirect to shop picker if no shop selected ────────────────────
   useEffect(() => {
     if (!selectedShop) {
-      router.replace('/(pos)/pos/shop-select');
+      router.replace('/shop-select');
     }
   }, [selectedShop]);
+
+  const handleChangeShop = () => {
+    if (!canChangeShop) return;
+    useCartStore.getState().setSelectedShop(null);
+    router.replace('/shop-select');
+  };
 
   const {
     data,
@@ -108,10 +131,26 @@ export default function POSScreen() {
       {/* --- HEADER --- */}
       <Surface style={styles.header} elevation={0}>
         <View style={styles.headerTop}>
-          <View style={styles.shopInfo}>
-            <Text variant="titleLarge" style={styles.shopName}>
-              {selectedShop.name}
-            </Text>
+          <Pressable
+            style={styles.shopInfo}
+            onPress={canChangeShop ? handleChangeShop : undefined}
+            disabled={!canChangeShop}
+          >
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+              <Text variant="titleLarge" style={styles.shopName}>
+                {selectedShop.name}
+              </Text>
+              {canChangeShop && (
+                <Chip
+                  compact
+                  onPress={handleChangeShop}
+                  style={{ backgroundColor: theme.colors.primaryContainer, height: 26, justifyContent: 'center' }}
+                  textStyle={{ color: theme.colors.primary, fontWeight: '700', fontSize: 11 }}
+                >
+                  Changer
+                </Chip>
+              )}
+            </View>
             <View style={styles.locationContainer}>
               <MaterialCommunityIcons name="store-outline" size={14} color={theme.colors.onSurfaceVariant} />
               <Text variant="bodySmall" style={styles.locationHeader}>
@@ -124,11 +163,11 @@ export default function POSScreen() {
                 <Text style={styles.offlineBadgeText}>{pendingCount} en attente</Text>
               </View>
             )}
-          </View>
+          </Pressable>
           <Pressable onPress={() => router.push('/(pos)/profile')}>
             <Avatar.Text
               size={40}
-              label={user?.fullName?.split(' ').map((n) => n[0]).join('').toUpperCase() || 'U'}
+              label={user?.fullName?.split(' ').map((n: string) => n[0]).join('').toUpperCase() || 'U'}
               style={{ backgroundColor: theme.colors.primaryContainer }}
               labelStyle={{ color: theme.colors.primary, fontWeight: '700' }}
             />
@@ -225,8 +264,8 @@ export default function POSScreen() {
                 </Text>
                 <Text variant="bodyMedium" style={styles.emptySubtitle}>
                   {search || selectedCategory
-                    ? 'Essayez avec d\'autres critères de recherche.'
-                    : 'Aucun produit n\'est disponible dans cette boutique.'}
+                    ? "Essayez avec d'autres critères de recherche."
+                    : "Aucun produit n'est disponible dans cette boutique."}
                 </Text>
               </View>
             }

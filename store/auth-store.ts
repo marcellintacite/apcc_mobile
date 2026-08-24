@@ -22,6 +22,8 @@ interface AuthState {
 }
 
 import { authService } from '@/services/auth.service';
+import { useCartStore } from '@/store/cart-store';
+import { clearAllCaches } from '@/lib/query-client';
 
 export const useAuthStore = create<AuthState>((set, get) => ({
   user: null,
@@ -34,6 +36,10 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   currentInstance: null,
   
   setAuth: async (user, accessToken, refreshToken) => {
+    // Reset shop and cart selection for the newly logged-in user
+    useCartStore.getState().resetSession();
+    await clearAllCaches();
+
     await tokenStorage.setTokens(accessToken, refreshToken);
     const perms = (user.roles || []).flatMap((r: Role) => r.permissions);
     
@@ -54,7 +60,9 @@ export const useAuthStore = create<AuthState>((set, get) => ({
 
   logout: async () => {
     await tokenStorage.clear();
-    set({ user: null, org: null, instances: [], accessToken: null, permissions: [], isLoggedIn: false });
+    useCartStore.getState().resetSession();
+    await clearAllCaches();
+    set({ user: null, org: null, instances: [], accessToken: null, permissions: [], isLoggedIn: false, currentInstance: null });
   },
 
   setLoading: (v) => set({ isLoading: v }),

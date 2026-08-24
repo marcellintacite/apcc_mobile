@@ -36,7 +36,7 @@ export default function PosLayout() {
         options={{
           title: 'POS',
           tabBarIcon: ({ color, size }) => (
-            <View>
+            <View style={{ width: size + 10, height: size + 4, alignItems: 'center', justifyContent: 'center' }}>
               <MaterialCommunityIcons name="point-of-sale" size={size} color={color} />
               <CartBadge count={itemCount} />
             </View>
@@ -68,19 +68,21 @@ export default function PosLayout() {
 const styles = StyleSheet.create({
   badge: {
     position: 'absolute',
-    right: -6,
-    top: -4,
+    right: -4,
+    top: -2,
     backgroundColor: '#E53935',
-    borderRadius: 8,
-    minWidth: 16,
-    height: 16,
+    borderRadius: 9,
+    minWidth: 18,
+    height: 18,
     justifyContent: 'center',
     alignItems: 'center',
-    paddingHorizontal: 2,
+    paddingHorizontal: 3,
+    borderWidth: 1.5,
+    borderColor: '#FFF',
   },
   badgeText: {
     color: '#FFF',
     fontSize: 10,
-    fontWeight: '700',
+    fontWeight: '800',
   },
 });

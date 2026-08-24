@@ -27,9 +27,10 @@ interface CartState {
   setClient: (clientId: string, clientName: string) => void;
   setPaymentMethod: (method: CartState['paymentMethod']) => void;
   setNotes: (notes: string) => void;
-  setSelectedShop: (shop: RetailerShop) => void;
+  setSelectedShop: (shop: RetailerShop | null) => void;
   setLastSale: (sale: any) => void;
   clear: () => void;
+  resetSession: () => void;
 }
 
 const computeTotal = (items: CartItem[]) =>
@@ -105,7 +106,19 @@ export const useCartStore = create<CartState>((set, get) => ({
       notes: '',
       total: 0,
       itemCount: 0,
-      // Note: Persist lastSale so the receipt screen can use it
+    }),
+
+  resetSession: () =>
+    set({
+      items: [],
+      clientId: null,
+      clientName: null,
+      paymentMethod: 'CASH',
+      notes: '',
+      selectedShop: null,
+      lastSale: null,
+      total: 0,
+      itemCount: 0,
     }),
 }));
 

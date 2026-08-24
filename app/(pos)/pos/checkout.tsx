@@ -48,7 +48,7 @@ export default function CheckoutScreen() {
       
       const payload = {
         retailerId: cart.selectedShop!.id,
-        customerName: cart.clientName ?? 'Client anonyme',
+        customerName: cart.clientName?.trim() || 'Client Comptant',
         items: cart.items.map((i) => ({
           productId: i.product.id,
           quantity: i.quantity,
@@ -152,9 +152,9 @@ export default function CheckoutScreen() {
                 <MaterialCommunityIcons name="account-search-outline" size={24} color={theme.colors.primary} />
               </View>
               <View style={{ flex: 1, marginLeft: 12 }}>
-                <Text variant="labelLarge" style={styles.sectionLabel}>Client</Text>
+                <Text variant="labelLarge" style={styles.sectionLabel}>Client (Optionnel)</Text>
                 <Text variant="titleMedium" style={styles.sectionValue}>
-                  {cart.clientName || 'Sélectionner un client'}
+                  {cart.clientName || 'Client Comptant (Anonyme)'}
                 </Text>
               </View>
               <MaterialCommunityIcons name="chevron-right" size={20} color="#999" />
@@ -164,9 +164,9 @@ export default function CheckoutScreen() {
 
         {/* --- ITEMS --- */}
         <Surface style={styles.sectionCard} elevation={0}>
-          <View style={[styles.sectionHeader, { marginBottom: 12 }]}>
-            <View style={[styles.sectionIconBg, { backgroundColor: '#E1F5FE' }]}>
-              <MaterialCommunityIcons name="format-list-bulleted" size={24} color="#0288D1" />
+          <View style={[styles.sectionHeader, { marginBottom: 8 }]}>
+            <View style={[styles.sectionIconBg, { backgroundColor: '#E3F2FD' }]}>
+              <MaterialCommunityIcons name="cart-outline" size={24} color="#1976D2" />
             </View>
             <View style={{ flex: 1, marginLeft: 12 }}>
               <Text variant="labelLarge" style={{ color: '#666' }}>Articles</Text>
@@ -249,7 +249,7 @@ export default function CheckoutScreen() {
           mode="contained"
           onPress={() => mutation.mutate()}
           loading={mutation.isPending}
-          disabled={!cart.clientId || cart.items.length === 0 || mutation.isPending}
+          disabled={cart.items.length === 0 || mutation.isPending}
           style={styles.confirmBtn}
           contentStyle={styles.confirmBtnContent}
           labelStyle={styles.confirmBtnLabel}
@@ -321,7 +321,7 @@ const styles = StyleSheet.create({
   scroll: {
     padding: 20,
     gap: 16,
-    paddingBottom: 220, // Increased to ensure Notes are fully visible
+    paddingBottom: 220,
   },
   sectionCard: {
     padding: 16,

@@ -14,28 +14,7 @@ import { useAuthStore } from '@/store/auth-store';
 import { useCartStore } from '@/store/cart-store';
 import { orgService } from '@/services/org.service';
 import { SyncProvider } from '@/components/SyncProvider';
-
-
-const queryClient = new QueryClient({
-  defaultOptions: {
-    queries: {
-      staleTime: 1000 * 60 * 60 * 24, // 24 hours - more aggressive for offline
-      gcTime: 1000 * 60 * 60 * 24 * 7, // 7 days
-      retry: 2,
-    },
-  },
-});
-
-const asyncStoragePersister = createAsyncStoragePersister({
-  storage: AsyncStorage,
-  throttleTime: 1000,
-});
-
-persistQueryClient({
-  queryClient,
-  persister: asyncStoragePersister,
-  maxAge: 1000 * 60 * 60 * 24 * 7, // 7 days
-});
+import { queryClient } from '@/lib/query-client';
 
 function AuthGuard() {
   const router = useRouter();

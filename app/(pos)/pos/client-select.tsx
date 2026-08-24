@@ -57,6 +57,11 @@ export default function ClientSelectScreen() {
     router.back();
   };
 
+  const pickAnonymous = () => {
+    setClient(null as any, 'Client Comptant');
+    router.back();
+  };
+
   return (
     <SafeAreaView style={[styles.container, { backgroundColor: theme.colors.background }]}>
       {/* Header */}
@@ -84,6 +89,24 @@ export default function ClientSelectScreen() {
           iconColor={theme.colors.primary}
         />
       </View>
+
+      {/* Default Quick Option: Client Comptant */}
+      <View style={styles.quickSelectContainer}>
+        <List.Item
+          title="Client Comptant (Anonyme)"
+          description="Vente directe sans compte client"
+          left={(props) => (
+            <List.Icon {...props} icon="account-cash-outline" color={theme.colors.primary} />
+          )}
+          right={(props) => (
+            <List.Icon {...props} icon="chevron-right" />
+          )}
+          style={{ backgroundColor: theme.colors.surface, borderRadius: 12 }}
+          onPress={pickAnonymous}
+        />
+      </View>
+
+      <Divider style={{ marginVertical: 8 }} />
 
       {isLoading ? (
         <View style={styles.centered}>
@@ -171,6 +194,9 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     paddingHorizontal: 8,
     paddingVertical: 10,
+  },
+  quickSelectContainer: {
+    paddingHorizontal: 12,
   },
   centered: {
     flex: 1,

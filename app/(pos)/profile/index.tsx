@@ -16,11 +16,13 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
 
 import { useAuthStore } from '@/store/auth-store';
+import { useCartStore } from '@/store/cart-store';
 import { authService } from '@/services/auth.service';
 
 export default function ProfileScreen() {
   const theme = useTheme();
   const { user, logout, permissions, isLoading, currentInstance } = useAuthStore();
+  const selectedShop = useCartStore((s) => s.selectedShop);
 
   if (isLoading || !user) {
     return (
@@ -37,6 +39,11 @@ export default function ProfileScreen() {
       await logout();
       router.replace('/(auth)/login');
     }
+  };
+
+  const handleChangeShop = () => {
+    useCartStore.getState().setSelectedShop(null);
+    router.replace('/shop-select');
   };
 
   const initials = (user.fullName ?? 'U')
@@ -88,28 +95,35 @@ export default function ProfileScreen() {
 
         <Divider style={{ marginVertical: 8, backgroundColor: 'transparent' }} />
 
-        {/* Shop Instance Info */}
-        {currentInstance && (
-          <Card style={styles.card} elevation={2}>
-            <List.Section>
-              <List.Subheader style={{ fontWeight: '700', color: theme.colors.primary }}>
-                Ma Boutique / Instance
-              </List.Subheader>
-              <List.Item
-                title={currentInstance.city}
-                description={currentInstance.address}
-                left={(props) => <List.Icon {...props} icon="store" color={theme.colors.primary} />}
-                titleStyle={{ fontWeight: '700' }}
-              />
-              <Divider horizontalInset />
-              <List.Item
-                title="Organisation"
-                description={currentInstance.organization.name}
-                left={(props) => <List.Icon {...props} icon="office-building" color={theme.colors.onSurfaceVariant} />}
-              />
-            </List.Section>
-          </Card>
-        )}
+        {/* Selected Shop Info */}
+        <Card style={styles.card} elevation={2}>
+          <List.Section>
+            <List.Subheader style={{ fontWeight: '700', color: theme.colors.primary }}>
+              Boutique active (Point de Vente)
+            </List.Subheader>
+            <List.Item
+              title={selectedShop?.name || 'Aucune boutique sélectionnée'}
+              description={selectedShop?.address || 'Appuyez pour choisir un point de vente'}
+              left={(props) => <List.Icon {...props} icon="store" color={theme.colors.primary} />}
+              right={(props) => (
+                <Button mode="outlined" onPress={handleChangeShop} style={{ alignSelf: 'center' }} compact>
+                  Changer
+                </Button>
+              )}
+              titleStyle={{ fontWeight: '700' }}
+            />
+            {currentInstance && (
+              <>
+                <Divider horizontalInset />
+                <List.Item
+                  title={`Succursale: ${currentInstance.city}`}
+                  description={currentInstance.organization?.name || 'APCC'}
+                  left={(props) => <List.Icon {...props} icon="office-building" color={theme.colors.onSurfaceVariant} />}
+                />
+              </>
+            )}
+          </List.Section>
+        </Card>
 
         <Divider style={{ marginVertical: 8, backgroundColor: 'transparent' }} />
 
