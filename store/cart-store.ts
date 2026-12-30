@@ -1,124 +1,167 @@
 import { create } from 'zustand';
-import type { CartItem, Product } from '@/lib/types';
-import type { RetailerShop } from '@/services/retailers.service';
+import type { PosSale, PosStockItem, SalePaymentMethod } from '@/lib/pos/types';
+import { fromCents, parseQuantity, toCents, toDecimalString } from '@/lib/pos/money';
+
+export interface CartLine {
+  productId: string;
+  sku: string;
+  name: string;
+  unit: string;
+  unitPrice: string;
+  listPrice: string;
+  quantity: number;
+  stockQuantity: number;
+}
 
 interface CartState {
-  items: CartItem[];
-  clientId: string | null;
-  clientName: string | null;
-  paymentMethod: 'CASH' | 'BANK_TRANSFER' | 'MOBILE_MONEY' | 'CHECK';
+  lines: CartLine[];
+  customerId: string | null;
+  customerName: string | null;
+  paymentMethod: SalePaymentMethod;
+  initialPayment: string;
   notes: string;
+  lastSale: PosSale | null;
 
-  // Selected retailer shop for this POS session
-  selectedShop: RetailerShop | null;
-
-  // Last successful sale response for receipt display
-  lastSale: any | null;
-
-  // Computed
-  total: number;
-  itemCount: number;
-
-  // Actions
-  addItem: (product: Product, quantity?: number) => void;
+  addItem: (product: PosStockItem, quantity?: number) => void;
+  setQuantity: (productId: string, quantity: number) => void;
+  setUnitPrice: (productId: string, unitPrice: string) => void;
+  increment: (productId: string) => void;
+  decrement: (productId: string) => void;
   removeItem: (productId: string) => void;
-  updateQuantity: (productId: string, quantity: number) => void;
-  updateUnitPrice: (productId: string, price: number) => void;
-  setClient: (clientId: string, clientName: string) => void;
-  setPaymentMethod: (method: CartState['paymentMethod']) => void;
+  setCustomer: (customerId: string, customerName: string) => void;
+  clearCustomer: () => void;
+  setPaymentMethod: (method: SalePaymentMethod) => void;
+  setInitialPayment: (value: string) => void;
   setNotes: (notes: string) => void;
-  setSelectedShop: (shop: RetailerShop | null) => void;
-  setLastSale: (sale: any) => void;
+  setLastSale: (sale: PosSale | null) => void;
   clear: () => void;
   resetSession: () => void;
 }
 
-const computeTotal = (items: CartItem[]) =>
-  items.reduce((sum, item) => sum + item.quantity * item.unitPrice, 0);
+export function selectCartCount(state: CartState): number {
+  return state.lines.reduce((sum, line) => sum + line.quantity, 0);
+}
 
-const computeCount = (items: CartItem[]) =>
-  items.reduce((sum, item) => sum + item.quantity, 0);
+export function selectCartTotal(state: CartState): string {
+  return fromCents(
+    state.lines.reduce((sum, line) => sum + toCents(line.unitPrice) * line.quantity, 0),
+  );
+}
+
+const EMPTY_CART = {
+  lines: [] as CartLine[],
+  customerId: null,
+  customerName: null,
+  paymentMethod: 'CASH' as SalePaymentMethod,
+  initialPayment: '',
+  notes: '',
+};
+
+function clampToStock(quantity: number, stockQuantity: number): number {
+  return Math.max(0, Math.min(Math.round(quantity), stockQuantity));
+}
 
 export const useCartStore = create<CartState>((set, get) => ({
-  items: [],
-  clientId: null,
-  clientName: null,
-  paymentMethod: 'CASH',
-  notes: '',
-  selectedShop: null,
+  ...EMPTY_CART,
   lastSale: null,
-  total: 0,
-  itemCount: 0,
 
   addItem: (product, quantity = 1) => {
-    const { items } = get();
-    const existing = items.find((i) => i.product.id === product.id);
-
-    let newItems: CartItem[];
+    const stockQuantity = parseQuantity(product.quantity) ?? 0;
+    if (stockQuantity <= 0) return;
+    const { lines } = get();
+    const existing = lines.find((line) => line.productId === product.productId);
     if (existing) {
-      newItems = items.map((i) =>
-        i.product.id === product.id
-          ? { ...i, quantity: i.quantity + quantity }
-          : i,
-      );
-    } else {
-      newItems = [...items, { product, quantity, unitPrice: product.price }];
+      const nextQuantity = clampToStock(existing.quantity + quantity, stockQuantity);
+      const nextUnitPrice =
+        existing.unitPrice === existing.listPrice ? product.price : existing.unitPrice;
+      set({
+        lines: lines.map((line) =>
+          line.productId === product.productId
+            ? {
+                ...line,
+                quantity: nextQuantity,
+                stockQuantity,
+                listPrice: product.price,
+                unitPrice: nextUnitPrice,
+              }
+            : line,
+        ),
+      });
+      return;
     }
-
-    set({ items: newItems, total: computeTotal(newItems), itemCount: computeCount(newItems) });
+    const nextQuantity = clampToStock(quantity, stockQuantity);
+    if (nextQuantity <= 0) return;
+    set({
+      lines: [
+        ...lines,
+        {
+          productId: product.productId,
+          sku: product.sku,
+          name: product.name,
+          unit: product.unit,
+          unitPrice: product.price,
+          listPrice: product.price,
+          quantity: nextQuantity,
+          stockQuantity,
+        },
+      ],
+    });
   },
 
-  removeItem: (productId) => {
-    const newItems = get().items.filter((i) => i.product.id !== productId);
-    set({ items: newItems, total: computeTotal(newItems), itemCount: computeCount(newItems) });
-  },
-
-  updateQuantity: (productId, quantity) => {
+  setQuantity: (productId, quantity) => {
+    const line = get().lines.find((l) => l.productId === productId);
+    if (!line) return;
     if (quantity <= 0) {
       get().removeItem(productId);
       return;
     }
-    const newItems = get().items.map((i) =>
-      i.product.id === productId ? { ...i, quantity } : i,
-    );
-    set({ items: newItems, total: computeTotal(newItems), itemCount: computeCount(newItems) });
-  },
-
-  updateUnitPrice: (productId, price) => {
-    const newItems = get().items.map((i) =>
-      i.product.id === productId ? { ...i, unitPrice: price } : i,
-    );
-    set({ items: newItems, total: computeTotal(newItems) });
-  },
-
-  setClient: (clientId, clientName) => set({ clientId, clientName }),
-  setPaymentMethod: (method) => set({ paymentMethod: method }),
-  setNotes: (notes) => set({ notes }),
-  setSelectedShop: (shop) => set({ selectedShop: shop }),
-  setLastSale: (sale) => set({ lastSale: sale }),
-
-  clear: () =>
+    const nextQuantity = clampToStock(quantity, line.stockQuantity);
     set({
-      items: [],
-      clientId: null,
-      clientName: null,
-      paymentMethod: 'CASH',
-      notes: '',
-      total: 0,
-      itemCount: 0,
-    }),
+      lines: get().lines.map((l) =>
+        l.productId === productId ? { ...l, quantity: nextQuantity } : l,
+      ),
+    });
+  },
+
+  setUnitPrice: (productId, unitPrice) => {
+    const normalized = toDecimalString(unitPrice);
+    if (!normalized || toCents(normalized) <= 0) return;
+    set({
+      lines: get().lines.map((line) =>
+        line.productId === productId ? { ...line, unitPrice: normalized } : line,
+      ),
+    });
+  },
+
+  increment: (productId) => {
+    const line = get().lines.find((l) => l.productId === productId);
+    if (!line) return;
+    get().setQuantity(productId, line.quantity + 1);
+  },
+
+  decrement: (productId) => {
+    const line = get().lines.find((l) => l.productId === productId);
+    if (!line) return;
+    get().setQuantity(productId, line.quantity - 1);
+  },
+
+  removeItem: (productId) => {
+    set({ lines: get().lines.filter((line) => line.productId !== productId) });
+  },
+
+  setCustomer: (customerId, customerName) => set({ customerId, customerName }),
+  clearCustomer: () => set({ customerId: null, customerName: null }),
+  setPaymentMethod: (paymentMethod) =>
+    set(paymentMethod === 'CASH' ? { paymentMethod, initialPayment: '' } : { paymentMethod }),
+  setInitialPayment: (initialPayment) => set({ initialPayment }),
+  setNotes: (notes) => set({ notes }),
+  setLastSale: (lastSale) => set({ lastSale }),
+
+  clear: () => set({ ...EMPTY_CART }),
 
   resetSession: () =>
     set({
-      items: [],
-      clientId: null,
-      clientName: null,
-      paymentMethod: 'CASH',
-      notes: '',
-      selectedShop: null,
+      ...EMPTY_CART,
       lastSale: null,
-      total: 0,
-      itemCount: 0,
     }),
 }));
-

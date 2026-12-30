@@ -1,120 +1,144 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { create } from 'zustand';
-import { tokenStorage } from '@/lib/api-client';
-import { orgService, type OrgInfo, type InstanceInfo } from '@/services/org.service';
+
+import { ApiError, tokenStorage } from '@/lib/api-client';
+import { useOfflineStore } from '@/lib/offline/store';
+import { clearAllCaches } from '@/lib/query-client';
+import { authService } from '@/services/auth.service';
+import { useCartStore } from '@/store/cart-store';
 import type { User, Role } from '@/lib/types';
+
+const CACHED_USER_KEY = 'apcc_cached_user';
 
 interface AuthState {
   user: User | null;
-  org: OrgInfo | null;
-  instances: InstanceInfo[];
   accessToken: string | null;
   permissions: string[];
   isLoggedIn: boolean;
   isLoading: boolean;
-  currentInstance: (InstanceInfo & { organization: { name: string } }) | null;
-  // Actions
   setAuth: (user: User, accessToken: string, refreshToken: string) => Promise<void>;
-  setOrgData: (org: OrgInfo, instances: InstanceInfo[]) => void;
   logout: () => Promise<void>;
   setLoading: (v: boolean) => void;
   hasPermission: (key: string) => boolean;
   initialize: () => Promise<boolean>;
 }
 
-import { authService } from '@/services/auth.service';
-import { useCartStore } from '@/store/cart-store';
-import { clearAllCaches } from '@/lib/query-client';
+function collectPermissions(user: User): string[] {
+  return (user.roles || []).flatMap((role: Role) => role.permissions ?? []);
+}
+
+async function readCachedUser(): Promise<User | null> {
+  try {
+    const raw = await AsyncStorage.getItem(CACHED_USER_KEY);
+    if (!raw) return null;
+    return JSON.parse(raw) as User;
+  } catch {
+    return null;
+  }
+}
+
+async function writeCachedUser(user: User): Promise<void> {
+  try {
+    await AsyncStorage.setItem(CACHED_USER_KEY, JSON.stringify(user));
+  } catch {
+    // Cache is best-effort; the live session still works.
+  }
+}
+
+async function removeCachedUser(): Promise<void> {
+  try {
+    await AsyncStorage.removeItem(CACHED_USER_KEY);
+  } catch {
+    // Nothing to remove.
+  }
+}
 
 export const useAuthStore = create<AuthState>((set, get) => ({
   user: null,
-  org: null,
-  instances: [],
   accessToken: null,
   permissions: [],
   isLoggedIn: false,
   isLoading: true,
-  currentInstance: null,
-  
+
   setAuth: async (user, accessToken, refreshToken) => {
-    // Reset shop and cart selection for the newly logged-in user
     useCartStore.getState().resetSession();
+    useOfflineStore.getState().reset();
     await clearAllCaches();
-
     await tokenStorage.setTokens(accessToken, refreshToken);
-    const perms = (user.roles || []).flatMap((r: Role) => r.permissions);
-    
-    // Fetch instance info alongside auth
-    try {
-      const instRes = await authService.meInstance();
-      if (instRes.success) {
-        set({ currentInstance: instRes.data });
-      }
-    } catch (e) {
-      console.warn('[AuthStore] Failed to fetch instance details on login', e);
-    }
-
-    set({ user, accessToken, permissions: perms, isLoggedIn: true });
+    await writeCachedUser(user);
+    set({ user, accessToken, permissions: collectPermissions(user), isLoggedIn: true });
   },
-
-  setOrgData: (org, instances) => set({ org, instances }),
 
   logout: async () => {
-    await tokenStorage.clear();
+    try {
+      await authService.logout();
+    } catch {
+      // Token may already be expired — local cleanup still applies.
+    }
+    try {
+      await tokenStorage.clear();
+    } catch {
+      // Secure storage unavailable (e.g. web preview) — session state is still cleared.
+    }
+    await removeCachedUser();
     useCartStore.getState().resetSession();
+    useOfflineStore.getState().reset();
     await clearAllCaches();
-    set({ user: null, org: null, instances: [], accessToken: null, permissions: [], isLoggedIn: false, currentInstance: null });
+    set({ user: null, accessToken: null, permissions: [], isLoggedIn: false });
   },
 
-  setLoading: (v) => set({ isLoading: v }),
+  setLoading: (isLoading) => set({ isLoading }),
 
-  hasPermission: (key) => {
-    return get().permissions.includes(key);
-  },
+  hasPermission: (key) => get().permissions.includes(key),
 
   initialize: async () => {
     try {
       const token = await tokenStorage.getAccess();
       if (!token) {
+        await removeCachedUser();
         set({ isLoading: false });
         return false;
       }
-      
-      // Fetch profile to restore state
-      const res = await authService.me();
-      if (res.success && res.data) {
-        const user = res.data;
-        const perms = (user.roles || []).flatMap((r: Role) => r.permissions);
-        
-        // Restore instance info
-        let currentInstance = null;
-        try {
-          const instRes = await authService.meInstance();
-          if (instRes.success) {
-            currentInstance = instRes.data;
-          }
-        } catch (e) {
-          console.warn('[AuthStore] Failed to restore instance details', e);
+      const cachedUser = await readCachedUser();
+      try {
+        const res = await authService.me();
+        if (res.success && res.data) {
+          await writeCachedUser(res.data);
+          set({
+            accessToken: token,
+            isLoggedIn: true,
+            user: res.data,
+            permissions: collectPermissions(res.data),
+            isLoading: false,
+          });
+          return true;
         }
-
-        set({ 
-          accessToken: token, 
-          isLoggedIn: true, 
-          user, 
-          permissions: perms,
-          currentInstance,
-          isLoading: false 
-        });
-        return true;
-      } else {
         throw new Error('Profile fetch failed');
+      } catch (error) {
+        if (error instanceof ApiError && (error.status === 401 || error.status === 403)) {
+          throw error;
+        }
+        if (cachedUser) {
+          set({
+            accessToken: token,
+            isLoggedIn: true,
+            user: cachedUser,
+            permissions: collectPermissions(cachedUser),
+            isLoading: false,
+          });
+          return true;
+        }
+        throw error;
       }
-    } catch (error) {
-      console.error('[AuthStore] Initialization failed:', error);
-      await tokenStorage.clear();
-      set({ user: null, accessToken: null, isLoggedIn: false, isLoading: false });
+    } catch {
+      try {
+        await tokenStorage.clear();
+      } catch {
+        // Secure storage unavailable — session state is still cleared.
+      }
+      await removeCachedUser();
+      set({ user: null, accessToken: null, permissions: [], isLoggedIn: false, isLoading: false });
       return false;
     }
   },
 }));
-
-

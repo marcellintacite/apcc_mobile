@@ -1,22 +1,22 @@
-import { View, StyleSheet } from 'react-native';
-import { ActivityIndicator, Text, useTheme } from 'react-native-paper';
+import { ActivityIndicator, Image, StyleSheet, View } from 'react-native';
+import { Redirect } from 'expo-router';
+import { colors } from '@/lib/design/tokens';
+import { useAuthStore } from '@/store/auth-store';
 
-// This screen is the root "/" route.
-// The AuthGuard in _layout.tsx will immediately redirect away from here
-// (to login or to the POS), so users should never actually see this screen
-// for more than a fraction of a second.
+const brandLogo = require('@/assets/images/apcc-brand.png');
+
 export default function IndexScreen() {
-  const theme = useTheme();
+  const isLoggedIn = useAuthStore((state) => state.isLoggedIn);
+  const isLoading = useAuthStore((state) => state.isLoading);
+
+  if (!isLoading) {
+    return <Redirect href={isLoggedIn ? '/(app)/(tabs)/sell' : '/(auth)/login'} />;
+  }
+
   return (
-    <View style={[styles.container, { backgroundColor: theme.colors.background }]}>
-      <View style={[styles.logoCircle, { backgroundColor: theme.colors.primary }]}>
-        <Text style={styles.logoText}>APCC</Text>
-      </View>
-      <ActivityIndicator
-        size="large"
-        color={theme.colors.primary}
-        style={{ marginTop: 24 }}
-      />
+    <View style={styles.container}>
+      <Image source={brandLogo} style={styles.logo} resizeMode="contain" />
+      <ActivityIndicator size="small" color={colors.brand} />
     </View>
   );
 }
@@ -24,21 +24,13 @@ export default function IndexScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    justifyContent: 'center',
     alignItems: 'center',
-    gap: 8,
-  },
-  logoCircle: {
-    width: 80,
-    height: 80,
-    borderRadius: 40,
     justifyContent: 'center',
-    alignItems: 'center',
+    gap: 24,
+    backgroundColor: colors.background,
   },
-  logoText: {
-    color: '#FFFFFF',
-    fontSize: 22,
-    fontWeight: '800',
-    letterSpacing: 1,
+  logo: {
+    width: 180,
+    height: 64,
   },
 });

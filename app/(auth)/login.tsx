@@ -1,30 +1,22 @@
 import { useState } from 'react';
-import {
-  View,
-  StyleSheet,
-  KeyboardAvoidingView,
-  ScrollView,
-  Image,
-} from 'react-native';
-import {
-  Text,
-  TextInput,
-  Button,
-  Card,
-  HelperText,
-  useTheme,
-  ActivityIndicator,
-  Snackbar,
-} from 'react-native-paper';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { Image, Pressable, StyleSheet, View } from 'react-native';
+import { MaterialCommunityIcons } from '@expo/vector-icons';
+import { Text } from 'react-native-paper';
 
+import { Screen } from '@/components/ui/screen';
+import { Card } from '@/components/ui/card';
+import { FormField } from '@/components/ui/form-field';
+import { AppButton } from '@/components/ui/buttons';
+import { InfoBanner } from '@/components/ui/info-banner';
+import { colors, layout, type } from '@/lib/design/tokens';
 import { authService } from '@/services/auth.service';
 import { useAuthStore } from '@/store/auth-store';
 import { ApiError } from '@/lib/api-client';
 
+const brandLogo = require('@/assets/images/apcc-brand.png');
+
 export default function LoginScreen() {
-  const theme = useTheme();
-  const { setAuth } = useAuthStore();
+  const setAuth = useAuthStore((s) => s.setAuth);
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -32,240 +24,242 @@ export default function LoginScreen() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 
-  // 2FA state
   const [requires2FA, setRequires2FA] = useState(false);
   const [tempToken, setTempToken] = useState('');
   const [code2FA, setCode2FA] = useState('');
 
   const handleLogin = async () => {
-    if (!email.trim() || !password.trim()) {
-      setError('Veuillez entrer votre email et mot de passe.');
+    if (!email.trim() || !password) {
+      setError('Veuillez entrer votre e-mail et votre mot de passe.');
       return;
     }
     setLoading(true);
     setError('');
     try {
       const data = await authService.login(email.trim(), password);
-
-      // Handle 2FA
-      if ((data as any).requiresTwoFactor) {
-        setTempToken((data as any).tempToken);
+      if ('requiresTwoFactor' in data) {
+        setTempToken(data.tempToken);
         setRequires2FA(true);
-        setLoading(false);
         return;
       }
-
       await setAuth(data.user, data.accessToken, data.refreshToken);
     } catch (e) {
-      const msg =
+      setError(
         e instanceof ApiError
           ? e.message
-          : 'Une erreur est survenue. Vérifiez votre connexion.';
-      setError(msg);
+          : 'Connexion impossible. Vérifiez votre réseau et réessayez.',
+      );
     } finally {
       setLoading(false);
     }
   };
 
   const handle2FA = async () => {
-    if (!code2FA.trim()) return;
+    if (!code2FA.trim()) {
+      setError('Saisissez le code de vérification.');
+      return;
+    }
     setLoading(true);
     setError('');
     try {
       const data = await authService.verify2FA(tempToken, code2FA.trim());
       await setAuth(data.user, data.accessToken, data.refreshToken);
     } catch (e) {
-      setError('Code invalide. Veuillez réessayer.');
+      setError(
+        e instanceof ApiError
+          ? e.message
+          : 'Connexion impossible. Vérifiez votre réseau et réessayez.',
+      );
     } finally {
       setLoading(false);
     }
   };
 
-  const primaryColor = theme.colors.primary;
+  const backToLogin = () => {
+    setRequires2FA(false);
+    setCode2FA('');
+    setError('');
+  };
 
   return (
-    <SafeAreaView style={[styles.container, { backgroundColor: theme.colors.background }]}>
-      <KeyboardAvoidingView behavior="padding" style={{ flex: 1 }}>
-        <ScrollView
-          contentContainerStyle={styles.scroll}
-          keyboardShouldPersistTaps="handled"
-        >
-          {/* Logo / Brand */}
-          <View style={styles.logoSection}>
-            <Image
-              source={require('@/assets/images/logo.png')}
-              style={styles.logo}
-              resizeMode="contain"
+    <Screen
+      scroll
+      edges={['top', 'bottom']}
+      style={styles.root}
+      contentStyle={styles.content}
+    >
+      <View style={styles.header}>
+        <Image source={brandLogo} style={styles.logo} resizeMode="contain" />
+        <Text style={styles.title}>Connexion vendeur</Text>
+        <Text style={styles.subtitle}>
+          {requires2FA
+            ? 'Vérifiez votre identité pour accéder à votre dépôt.'
+            : 'Accédez à votre dépôt APCC.'}
+        </Text>
+      </View>
+
+      <Card style={styles.card}>
+        {!requires2FA ? (
+          <>
+            <FormField
+              label="Adresse e-mail"
+              value={email}
+              onChangeText={(value) => {
+                setEmail(value);
+                if (error) setError('');
+              }}
+              placeholder="vendeur@apcc.cd"
+              keyboardType="email-address"
+              autoCapitalize="none"
+              autoComplete="email"
+              returnKeyType="next"
             />
-            <Text variant="headlineMedium" style={[styles.appName, { color: primaryColor }]}>
-              Mobile POS
+            <FormField
+              label="Mot de passe"
+              value={password}
+              onChangeText={(value) => {
+                setPassword(value);
+                if (error) setError('');
+              }}
+              placeholder="Votre mot de passe"
+              secureTextEntry={!showPassword}
+              autoCapitalize="none"
+              autoComplete="password"
+              returnKeyType="go"
+              onSubmitEditing={handleLogin}
+              trailing={
+                <Pressable
+                  onPress={() => setShowPassword((v) => !v)}
+                  hitSlop={10}
+                  accessibilityRole="button"
+                  accessibilityLabel={
+                    showPassword ? 'Masquer le mot de passe' : 'Afficher le mot de passe'
+                  }
+                >
+                  <MaterialCommunityIcons
+                    name={showPassword ? 'eye-off-outline' : 'eye-outline'}
+                    size={20}
+                    color={colors.muted}
+                  />
+                </Pressable>
+              }
+            />
+            {error ? <InfoBanner tone="error" message={error} /> : null}
+            <AppButton
+              label="Se connecter"
+              icon="login"
+              onPress={handleLogin}
+              loading={loading}
+            />
+          </>
+        ) : (
+          <>
+            <View style={styles.twoFAHead}>
+              <View style={styles.twoFAIcon}>
+                <MaterialCommunityIcons
+                  name="shield-key-outline"
+                  size={22}
+                  color={colors.brand}
+                />
+              </View>
+              <Text style={styles.twoFATitle}>Vérification en deux étapes</Text>
+            </View>
+            <Text style={styles.twoFABody}>
+              Saisissez le code à 6 chiffres généré par votre application d’authentification.
             </Text>
-            <Text variant="bodyMedium" style={{ color: theme.colors.onSurfaceVariant }}>
-              Chargé de Vente — Connexion
-            </Text>
-          </View>
+            <FormField
+              label="Code de vérification"
+              value={code2FA}
+              onChangeText={(value) => {
+                setCode2FA(value.replace(/[^0-9]/g, ''));
+                if (error) setError('');
+              }}
+              placeholder="000000"
+              keyboardType="number-pad"
+              maxLength={6}
+              returnKeyType="done"
+              onSubmitEditing={handle2FA}
+            />
+            {error ? <InfoBanner tone="error" message={error} /> : null}
+            <AppButton
+              label="Vérifier"
+              icon="check-circle-outline"
+              onPress={handle2FA}
+              loading={loading}
+            />
+            <AppButton
+              label="Revenir à la connexion"
+              variant="text"
+              onPress={backToLogin}
+              disabled={loading}
+            />
+          </>
+        )}
+      </Card>
 
-          {/* Login Card */}
-          <Card style={styles.card} elevation={2}>
-            <Card.Content style={styles.cardContent}>
-              {!requires2FA ? (
-                <>
-                  <Text variant="titleMedium" style={{ marginBottom: 16, fontWeight: '600' }}>
-                    Se connecter
-                  </Text>
-
-                  <TextInput
-                    label="Email"
-                    value={email}
-                    onChangeText={setEmail}
-                    keyboardType="email-address"
-                    autoCapitalize="none"
-                    autoComplete="email"
-                    left={<TextInput.Icon icon="email-outline" />}
-                    mode="outlined"
-                    style={styles.input}
-                  />
-
-                  <TextInput
-                    label="Mot de passe"
-                    value={password}
-                    onChangeText={setPassword}
-                    secureTextEntry={!showPassword}
-                    autoCapitalize="none"
-                    left={<TextInput.Icon icon="lock-outline" />}
-                    right={
-                      <TextInput.Icon
-                        icon={showPassword ? 'eye-off-outline' : 'eye-outline'}
-                        onPress={() => setShowPassword((v) => !v)}
-                      />
-                    }
-                    mode="outlined"
-                    style={styles.input}
-                    onSubmitEditing={handleLogin}
-                    returnKeyType="go"
-                  />
-
-                  {!!error && (
-                    <HelperText type="error" visible style={styles.errorText}>
-                      {error}
-                    </HelperText>
-                  )}
-
-                  <Button
-                    mode="contained"
-                    onPress={handleLogin}
-                    loading={loading}
-                    disabled={loading}
-                    style={styles.button}
-                    contentStyle={styles.buttonContent}
-                    icon="login"
-                  >
-                    Connexion
-                  </Button>
-                </>
-              ) : (
-                <>
-                  <Text variant="titleMedium" style={{ marginBottom: 8, fontWeight: '600' }}>
-                    Vérification 2FA
-                  </Text>
-                  <Text variant="bodySmall" style={{ marginBottom: 16, color: theme.colors.onSurfaceVariant }}>
-                    {"Entrez le code OTP envoyé à votre application d'authentification."}
-                  </Text>
-
-                  <TextInput
-                    label="Code OTP"
-                    value={code2FA}
-                    onChangeText={setCode2FA}
-                    keyboardType="number-pad"
-                    maxLength={6}
-                    left={<TextInput.Icon icon="shield-key-outline" />}
-                    mode="outlined"
-                    style={styles.input}
-                    onSubmitEditing={handle2FA}
-                  />
-
-                  {!!error && (
-                    <HelperText type="error" visible>
-                      {error}
-                    </HelperText>
-                  )}
-
-                  <Button
-                    mode="contained"
-                    onPress={handle2FA}
-                    loading={loading}
-                    disabled={loading}
-                    style={styles.button}
-                    contentStyle={styles.buttonContent}
-                    icon="check-circle-outline"
-                  >
-                    Vérifier
-                  </Button>
-
-                  <Button
-                    mode="text"
-                    onPress={() => setRequires2FA(false)}
-                    style={{ marginTop: 4 }}
-                  >
-                    Retour
-                  </Button>
-                </>
-              )}
-            </Card.Content>
-          </Card>
-
-          <Text variant="bodySmall" style={styles.footer}>
-            APCC SARLU © 2026 — Système de Vente Mobile
-          </Text>
-        </ScrollView>
-      </KeyboardAvoidingView>
-    </SafeAreaView>
+      <Text style={styles.footer}>APCC SARLU · Application de vente</Text>
+    </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1 },
-  scroll: {
+  root: {
+    backgroundColor: colors.white,
+  },
+  content: {
     flexGrow: 1,
     justifyContent: 'center',
-    padding: 24,
-    gap: 24,
+    paddingHorizontal: layout['2xl'],
+    paddingVertical: layout['3xl'],
+    gap: layout['2xl'],
   },
-  logoSection: {
-    alignItems: 'center',
-    gap: 8,
+  header: {
+    gap: layout.sm,
   },
   logo: {
-    width: 100,
-    height: 100,
-    marginBottom: 8,
+    width: 172,
+    height: 61,
+    marginBottom: layout.sm,
+    alignSelf: 'flex-start',
   },
-  appName: {
-    fontWeight: '700',
-    letterSpacing: 0.5,
+  title: {
+    ...type.pageTitle,
+    fontSize: 28,
+    lineHeight: 34,
+    color: colors.ink,
+  },
+  subtitle: {
+    ...type.body,
+    color: colors.muted,
   },
   card: {
-    borderRadius: 16,
+    padding: layout.xl,
+    gap: layout.lg,
   },
-  cardContent: {
-    padding: 8,
-    gap: 4,
+  twoFAHead: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: layout.sm,
   },
-  input: {
-    marginBottom: 8,
+  twoFAIcon: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: colors.brandTint,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  errorText: {
-    marginBottom: 4,
+  twoFATitle: {
+    ...type.sectionTitle,
+    color: colors.ink,
   },
-  button: {
-    marginTop: 12,
-    borderRadius: 12,
-  },
-  buttonContent: {
-    paddingVertical: 6,
+  twoFABody: {
+    ...type.body,
+    color: colors.muted,
   },
   footer: {
+    ...type.caption,
     textAlign: 'center',
-    opacity: 0.5,
+    color: colors.muted,
   },
 });

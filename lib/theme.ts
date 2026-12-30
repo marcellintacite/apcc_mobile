@@ -1,39 +1,68 @@
-import { MD3LightTheme } from 'react-native-paper';
+import { MD3LightTheme, type MD3Theme } from 'react-native-paper';
+import { colors, fontFamily, radius, tones } from '@/lib/design/tokens';
 
-// APCC Green Brand — Material Design 3 theme
-export const apccTheme = {
+const manropeFonts = {
+  displayLarge: { fontFamily: fontFamily.regular, fontWeight: '400' as const, fontSize: 57, lineHeight: 64, letterSpacing: 0 },
+  displayMedium: { fontFamily: fontFamily.regular, fontWeight: '400' as const, fontSize: 45, lineHeight: 52, letterSpacing: 0 },
+  displaySmall: { fontFamily: fontFamily.regular, fontWeight: '400' as const, fontSize: 36, lineHeight: 44, letterSpacing: 0 },
+  headlineLarge: { fontFamily: fontFamily.bold, fontWeight: '700' as const, fontSize: 32, lineHeight: 40, letterSpacing: 0 },
+  headlineMedium: { fontFamily: fontFamily.bold, fontWeight: '700' as const, fontSize: 28, lineHeight: 36, letterSpacing: 0 },
+  headlineSmall: { fontFamily: fontFamily.bold, fontWeight: '700' as const, fontSize: 24, lineHeight: 32, letterSpacing: 0 },
+  titleLarge: { fontFamily: fontFamily.bold, fontWeight: '700' as const, fontSize: 22, lineHeight: 28, letterSpacing: 0 },
+  titleMedium: { fontFamily: fontFamily.semibold, fontWeight: '600' as const, fontSize: 16, lineHeight: 24, letterSpacing: 0.15 },
+  titleSmall: { fontFamily: fontFamily.semibold, fontWeight: '600' as const, fontSize: 14, lineHeight: 20, letterSpacing: 0.1 },
+  bodyLarge: { fontFamily: fontFamily.regular, fontWeight: '400' as const, fontSize: 16, lineHeight: 24, letterSpacing: 0.15 },
+  bodyMedium: { fontFamily: fontFamily.regular, fontWeight: '400' as const, fontSize: 14, lineHeight: 20, letterSpacing: 0.25 },
+  bodySmall: { fontFamily: fontFamily.medium, fontWeight: '500' as const, fontSize: 12, lineHeight: 16, letterSpacing: 0.4 },
+  labelLarge: { fontFamily: fontFamily.semibold, fontWeight: '600' as const, fontSize: 14, lineHeight: 20, letterSpacing: 0.1 },
+  labelMedium: { fontFamily: fontFamily.semibold, fontWeight: '600' as const, fontSize: 12, lineHeight: 16, letterSpacing: 0.5 },
+  labelSmall: { fontFamily: fontFamily.semibold, fontWeight: '600' as const, fontSize: 11, lineHeight: 16, letterSpacing: 0.5 },
+};
+
+// APCC navy/yellow Material Design 3 theme (light only).
+export const apccTheme: MD3Theme = {
   ...MD3LightTheme,
+  roundness: radius.control,
+  dark: false,
+  fonts: { ...MD3LightTheme.fonts, ...manropeFonts },
   colors: {
     ...MD3LightTheme.colors,
-    primary: '#1B5E20',          // Deep APCC green
-    onPrimary: '#FFFFFF',
-    primaryContainer: '#A5D6A7', // Light green container
-    onPrimaryContainer: '#1B5E20',
-    secondary: '#2E7D32',        // Medium green
-    onSecondary: '#FFFFFF',
-    secondaryContainer: '#C8E6C9',
-    onSecondaryContainer: '#1B5E20',
-    tertiary: '#F57F17',         // Amber accent (CTAs, receipts)
-    onTertiary: '#FFFFFF',
-    tertiaryContainer: '#FFE082',
-    onTertiaryContainer: '#E65100',
-    error: '#B00020',
-    onError: '#FFFFFF',
-    background: '#F5F5F5',
-    onBackground: '#1C1B1F',
-    surface: '#FFFFFF',
-    onSurface: '#1C1B1F',
-    surfaceVariant: '#E0E0E0',
-    onSurfaceVariant: '#49454F',
-    outline: '#A0A0A0',
+    primary: colors.brand,
+    onPrimary: colors.white,
+    primaryContainer: colors.brandTint,
+    onPrimaryContainer: colors.brand,
+    secondary: colors.accent,
+    onSecondary: colors.ink,
+    secondaryContainer: colors.accentTint,
+    onSecondaryContainer: colors.ink,
+    tertiary: colors.brand,
+    onTertiary: colors.white,
+    tertiaryContainer: colors.brandTint,
+    onTertiaryContainer: colors.brand,
+    error: tones.error.fg,
+    onError: colors.white,
+    errorContainer: tones.error.bg,
+    onErrorContainer: tones.error.fg,
+    background: colors.background,
+    onBackground: colors.ink,
+    surface: colors.surface,
+    onSurface: colors.ink,
+    surfaceVariant: colors.surfaceSubtle,
+    onSurfaceVariant: colors.muted,
+    outline: colors.border,
+    outlineVariant: '#E7E5EC',
     shadow: '#000000',
+    scrim: 'rgba(0,0,0,0.4)',
+    inverseSurface: colors.ink,
+    inverseOnSurface: colors.surface,
+    inversePrimary: colors.accent,
     elevation: {
       level0: 'transparent',
-      level1: '#F3F3F3',
-      level2: '#EEEEEE',
-      level3: '#E8E8E8',
-      level4: '#E6E6E6',
-      level5: '#E3E3E3',
+      level1: colors.surface,
+      level2: colors.surface,
+      level3: colors.surface,
+      level4: colors.surface,
+      level5: colors.surface,
     },
   },
 };

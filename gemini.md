@@ -3,7 +3,7 @@
 > **Version:** 1.0  
 > **Date:** 2026-03-19  
 > **Target Platform:** Expo (React Native) — Small-phone POS for field sellers (Chargé de Vente)  
-> **Backend Base URL:** `https://apccsarlu.cloud/api/v1` *(or your current host)*
+> **Backend Base URL:** `https://apccsarlu.com/api/v1` *(or your current host)*
 
 ---
 

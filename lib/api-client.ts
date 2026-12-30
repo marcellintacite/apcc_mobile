@@ -1,6 +1,6 @@
 import * as SecureStore from 'expo-secure-store';
 
-const envUrl = process.env.EXPO_PUBLIC_API_URL ?? 'https://apccsarlu.cloud/api/v1';
+const envUrl = process.env.EXPO_PUBLIC_API_URL ?? 'https://apccsarlu.com/api/v1';
 const BASE_URL = envUrl.endsWith('/api/v1') ? envUrl : `${envUrl}/api/v1`;
 
 const KEYS = {
@@ -30,10 +30,52 @@ export class ApiError extends Error {
     message: string,
     public status: number,
     public code?: string,
+    public details?: Record<string, unknown>,
   ) {
     super(message);
     this.name = 'ApiError';
   }
+}
+
+interface ApiErrorPayload {
+  message?: unknown;
+  error?: unknown;
+  code?: unknown;
+  details?: unknown;
+}
+
+function toApiError(body: unknown, status: number): ApiError {
+  const payload = (body && typeof body === 'object' ? body : {}) as ApiErrorPayload;
+
+  if (payload.error && typeof payload.error === 'object') {
+    const nested = payload.error as ApiErrorPayload;
+    const message =
+      typeof nested.message === 'string' && nested.message ? nested.message : `HTTP ${status}`;
+    const code = typeof nested.code === 'string' ? nested.code : undefined;
+    const details =
+      nested.details && typeof nested.details === 'object'
+        ? (nested.details as Record<string, unknown>)
+        : undefined;
+    return new ApiError(message, status, code, details);
+  }
+
+  const code =
+    typeof payload.error === 'string'
+      ? payload.error
+      : typeof payload.code === 'string'
+        ? payload.code
+        : undefined;
+  const message =
+    typeof payload.message === 'string' && payload.message
+      ? payload.message
+      : typeof payload.error === 'string' && payload.error
+        ? payload.error
+        : `HTTP ${status}`;
+  const details =
+    payload.details && typeof payload.details === 'object'
+      ? (payload.details as Record<string, unknown>)
+      : undefined;
+  return new ApiError(message, status, code, details);
 }
 
 // ── Refresh lock ──────────────────────────────────────────────────────────────
@@ -99,22 +141,14 @@ export async function apiFetch<T = unknown>(
       });
       if (!retry.ok) {
         const errBody = await retry.json().catch(() => ({}));
-        throw new ApiError(
-          errBody.message ?? errBody.error ?? `HTTP ${retry.status}`,
-          retry.status,
-          errBody.error,
-        );
+        throw toApiError(errBody, retry.status);
       }
       return retry.json() as Promise<T>;
     }
 
     if (!res.ok) {
       const errBody = await res.json().catch(() => ({}));
-      throw new ApiError(
-        errBody.message ?? errBody.error ?? `HTTP ${res.status}`,
-        res.status,
-        errBody.error,
-      );
+      throw toApiError(errBody, res.status);
     }
 
     return res.json() as Promise<T>;

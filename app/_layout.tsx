@@ -3,87 +3,100 @@ import { Stack, useRouter, useSegments } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { PaperProvider } from 'react-native-paper';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { persistQueryClient } from '@tanstack/react-query-persist-client';
-import { createAsyncStoragePersister } from '@tanstack/query-async-storage-persister';
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import { PersistQueryClientProvider } from '@tanstack/react-query-persist-client';
+import {
+  useFonts,
+  Manrope_400Regular,
+  Manrope_500Medium,
+  Manrope_600SemiBold,
+  Manrope_700Bold,
+  Manrope_800ExtraBold,
+} from '@expo-google-fonts/manrope';
+import * as SplashScreen from 'expo-splash-screen';
 import 'react-native-reanimated';
 
+import { colors } from '@/lib/design/tokens';
 import { apccTheme } from '@/lib/theme';
+import { ErrorBoundary } from '@/components/ui/error-boundary';
+import { useOfflineSync } from '@/hooks/pos/use-offline-sync';
+import { setupConnectivity } from '@/lib/offline/connectivity';
 import { useAuthStore } from '@/store/auth-store';
-import { useCartStore } from '@/store/cart-store';
-import { orgService } from '@/services/org.service';
-import { SyncProvider } from '@/components/SyncProvider';
-import { queryClient } from '@/lib/query-client';
+import {
+  QUERY_CACHE_MAX_AGE,
+  asyncStoragePersister,
+  queryClient,
+} from '@/lib/query-client';
+
+SplashScreen.preventAutoHideAsync().catch(() => {});
+setupConnectivity();
+
+function OfflineSyncWatcher() {
+  useOfflineSync();
+  return null;
+}
 
 function AuthGuard() {
   const router = useRouter();
   const segments = useSegments();
-  const { isLoggedIn, isLoading, initialize, org, setOrgData } = useAuthStore();
-  const selectedShop = useCartStore((s) => s.selectedShop);
+  const isLoggedIn = useAuthStore((s) => s.isLoggedIn);
+  const isLoading = useAuthStore((s) => s.isLoading);
+  const initialize = useAuthStore((s) => s.initialize);
 
   useEffect(() => {
     initialize();
-  }, []);
-
-  useEffect(() => {
-    if (isLoggedIn && !org) {
-      const fetchGlobalData = async () => {
-        try {
-          const [orgRes, instRes] = await Promise.all([
-            orgService.getOrg(),
-            orgService.getInstances()
-          ]);
-          if (orgRes.success && instRes.success) {
-            setOrgData(orgRes.data, instRes.data);
-          }
-        } catch (e) {
-          console.error('Failed to fetch global org data', e);
-        }
-      };
-      fetchGlobalData();
-    }
-  }, [isLoggedIn, org]);
+  }, [initialize]);
 
   useEffect(() => {
     if (isLoading) return;
-
     const inAuthGroup = segments[0] === '(auth)';
-    const isShopSelect = segments[0] === 'shop-select';
-    
-    const hasShop = selectedShop !== null;
-
     if (!isLoggedIn && !inAuthGroup) {
       router.replace('/(auth)/login');
-    } else if (isLoggedIn) {
-      if (!hasShop && !isShopSelect) {
-        router.replace('/shop-select');
-      } else if (hasShop && (inAuthGroup || isShopSelect)) {
-        router.replace('/(pos)/pos');
-      }
+    } else if (isLoggedIn && inAuthGroup) {
+      router.replace('/(app)/(tabs)/sell');
     }
-  }, [isLoggedIn, isLoading, segments, selectedShop]);
+  }, [isLoggedIn, isLoading, segments, router]);
 
   return null;
 }
 
-
 export default function RootLayout() {
+  const [fontsLoaded, fontError] = useFonts({
+    Manrope_400Regular,
+    Manrope_500Medium,
+    Manrope_600SemiBold,
+    Manrope_700Bold,
+    Manrope_800ExtraBold,
+  });
+
+  useEffect(() => {
+    if (fontsLoaded || fontError) {
+      SplashScreen.hideAsync().catch(() => {});
+    }
+  }, [fontsLoaded, fontError]);
+
+  if (!fontsLoaded && !fontError) return null;
+
   return (
     <SafeAreaProvider>
       <PaperProvider theme={apccTheme}>
-        <QueryClientProvider client={queryClient}>
+        <PersistQueryClientProvider
+          client={queryClient}
+          persistOptions={{
+            persister: asyncStoragePersister,
+            maxAge: QUERY_CACHE_MAX_AGE,
+          }}
+        >
           <AuthGuard />
-          <SyncProvider>
-            <Stack screenOptions={{ headerShown: false }}>
+          <OfflineSyncWatcher />
+          <ErrorBoundary>
+            <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.background } }}>
               <Stack.Screen name="index" />
               <Stack.Screen name="(auth)" />
-              <Stack.Screen name="(pos)" />
-              <Stack.Screen name="shop-select" />
+              <Stack.Screen name="(app)" />
             </Stack>
-          </SyncProvider>
-          <StatusBar style="auto" />
-        </QueryClientProvider>
+          </ErrorBoundary>
+          <StatusBar style="dark" />
+        </PersistQueryClientProvider>
       </PaperProvider>
     </SafeAreaProvider>
   );
